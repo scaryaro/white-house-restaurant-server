@@ -1,0 +1,291 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum Fulfillment {
+  DELIVERY
+  PICKUP
+}
+
+enum OrderStatus {
+  AWAITING_VERIFICATION
+  CANCELLATION_REQUESTED
+  CONFIRMED
+  PREPARING
+  READY
+  COMPLETED
+  CANCELLED
+  PAYMENT_REJECTED
+}
+
+enum ProofStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum ConvStatus {
+  AI
+  NEEDS_HUMAN
+  HUMAN
+  CLOSED
+}
+
+enum MsgRole {
+  CUSTOMER
+  ASSISTANT
+  STAFF
+  SYSTEM
+}
+
+model AdminUser {
+  id             String         @id @default(cuid())
+  name           String
+  email          String         @unique
+  passwordHash   String
+  role           Role           @default(STAFF)
+  isActive       Boolean        @default(true)
+  failedAttempts Int            @default(0)
+  lockedUntil    DateTime?
+  lastLoginAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  refreshTokens  RefreshToken[]
+  reviewedProofs PaymentProof[]
+  events         OrderEvent[]
+  audits         AuditLog[]
+  assistantConversations Conversation[]
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      AdminUser @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  name      String
+  slug      String     @unique
+  imageUrl  String?
+  sortOrder Int        @default(0)
+  isActive  Boolean    @default(true)
+  items     MenuItem[]
+}
+
+model MediaAsset {
+  id            String   @id @default(cuid())
+  kind          String
+  url           String
+  srcSet        Json
+  width         Int
+  height        Int
+  blurDataUrl   String?
+  dominantColor String?
+  alt           String   @default("")
+  sizeBytes     Int
+  createdById   String?
+  createdAt     DateTime @default(now())
+
+  @@index([kind, createdAt])
+}
+
+model MenuItem {
+  id           String        @id @default(cuid())
+  categoryId   String
+  name         String
+  slug         String        @unique
+  description  String        @default("")
+  priceMinor   Int
+  imageUrl     String?
+  isAvailable  Boolean       @default(true)
+  isFeatured   Boolean       @default(false)
+  tags         String[]
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  category     Category      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  optionGroups OptionGroup[]
+
+  @@index([categoryId])
+}
+
+model OptionGroup {
+  id         String         @id @default(cuid())
+  menuItemId String
+  name       String
+  required   Boolean        @default(false)
+  minSelect  Int            @default(0)
+  maxSelect  Int            @default(1)
+  sortOrder  Int            @default(0)
+  menuItem   MenuItem       @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  choices    OptionChoice[]
+
+  @@index([menuItemId])
+}
+
+model OptionChoice {
+  id              String      @id @default(cuid())
+  groupId         String
+  name            String
+  priceDeltaMinor Int         @default(0)
+  sortOrder       Int         @default(0)
+  group           OptionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([groupId])
+}
+
+model Order {
+  id               String         @id @default(cuid())
+  code             String         @unique
+  customerName     String
+  phone            String
+  fulfillment      Fulfillment
+  address          String?
+  landmark         String?
+  deliveryZone     String?
+  notes            String?
+  internalNotes    String?
+  scheduledFor     DateTime?
+  subtotalMinor    Int
+  deliveryFeeMinor Int
+  totalMinor       Int
+  status           OrderStatus    @default(AWAITING_VERIFICATION)
+  whatsappUpdates  Boolean        @default(false)
+  rejectionReason  String?
+  confirmedAt      DateTime?
+  readyAt          DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  items            OrderItem[]
+  proofs           PaymentProof[]
+  events           OrderEvent[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@index([phone])
+}
+
+model OrderItem {
+  id              String @id @default(cuid())
+  orderId         String
+  menuItemId      String?
+  itemName        String
+  unitPriceMinor  Int
+  quantity        Int
+  selectedOptions Json   @default("[]")
+  note            String?
+  lineTotalMinor  Int
+  order           Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model PaymentProof {
+  id           String      @id @default(cuid())
+  orderId      String
+  fileKey      String
+  mimeType     String
+  size         Int
+  sha256       String
+  status       ProofStatus @default(PENDING)
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime    @default(now())
+  order        Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reviewedBy   AdminUser?  @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([sha256])
+}
+
+model OrderEvent {
+  id        String      @id @default(cuid())
+  orderId   String
+  type      String
+  actorId   String?
+  meta      Json?
+  createdAt DateTime    @default(now())
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actor     AdminUser?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+}
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model Conversation {
+  id                    String      @id @default(cuid())
+  channel               String      @default("WEB")
+  tokenHash             String      @unique
+  status                ConvStatus  @default(AI)
+  assignedToId          String?
+  orderCode             String?
+  handoffReason         String?
+  trackAttempts         Int         @default(0)
+  failedAnswers         Int         @default(0)
+  dailyMessageDate      String      @default("")
+  dailyMessageCount     Int         @default(0)
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+  assignedTo            AdminUser?  @relation(fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages              Message[]
+
+  @@index([status, updatedAt])
+  @@index([assignedToId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  role           MsgRole
+  content        String
+  toolCalls      Json?
+  tokensIn       Int          @default(0)
+  tokensOut      Int          @default(0)
+  createdAt      DateTime     @default(now())
+  conversation  Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model AssistantDailyUsage {
+  day        String   @id
+  usedTokens Int      @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
+model AuditLog {
+  id        String     @id @default(cuid())
+  actorId   String?
+  action    String
+  entity    String
+  entityId  String?
+  diff      Json?
+  createdAt DateTime   @default(now())
+  actor     AdminUser? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}
