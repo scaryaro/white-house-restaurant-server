@@ -16,6 +16,9 @@ import * as path from 'path';
 async function bootstrap() {
   // fail fast on weak secrets in production
   secret('JWT_ACCESS_SECRET'); secret('JWT_SOCKET_SECRET'); secret('FILE_SIGNING_SECRET');
+  if (isProd() && allowedOrigins().length === 0) {
+    throw new Error('ALLOWED_ORIGINS must be the exact public web origin in production, e.g. https://your-app.vercel.app');
+  }
 
   const logger = new JsonLogger();
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger });

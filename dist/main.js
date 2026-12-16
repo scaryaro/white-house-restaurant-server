@@ -52,6 +52,9 @@ async function bootstrap() {
     (0, config_1.secret)('JWT_ACCESS_SECRET');
     (0, config_1.secret)('JWT_SOCKET_SECRET');
     (0, config_1.secret)('FILE_SIGNING_SECRET');
+    if ((0, config_1.isProd)() && (0, config_1.allowedOrigins)().length === 0) {
+        throw new Error('ALLOWED_ORIGINS must be the exact public web origin in production, e.g. https://your-app.vercel.app');
+    }
     const logger = new logger_1.JsonLogger();
     const app = await core_1.NestFactory.create(app_module_1.AppModule, { logger });
     app.disable('x-powered-by');

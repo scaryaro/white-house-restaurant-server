@@ -15,11 +15,26 @@ export function secret(name: keyof typeof DEV_FALLBACKS): string {
   return DEV_FALLBACKS[name];
 }
 
-export const allowedOrigins = (): string[] =>
-  (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+const DEV_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+
+/** Exact browser origins trusted by CORS and the CSRF guard. URL-normalised so a stray
+ *  trailing slash or path in an env var cannot silently block every login. */
+export function allowedOrigins(): string[] {
+  const raw = [process.env.ALLOWED_ORIGINS, process.env.SITE_URL].filter(Boolean).join(',');
+  if (!raw.trim()) return isProd() ? [] : [...DEV_ORIGINS];
+  const origins: string[] = [];
+  for (const part of raw.split(',')) {
+    const value = part.trim();
+    if (!value) continue;
+    try {
+      const url = new URL(value);
+      if (url.protocol === 'http:' || url.protocol === 'https:') origins.push(url.origin);
+    } catch {
+      // Malformed entries are ignored; bootstrap refuses to start in production with none left.
+    }
+  }
+  return [...new Set(origins)];
+}
 
 export const cookieOpts = () => {
   const sameSite = (process.env.COOKIE_SAMESITE || 'lax') as 'lax' | 'strict' | 'none';

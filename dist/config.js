@@ -1,7 +1,8 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.MAX_PROOF_BYTES = exports.cookieOpts = exports.allowedOrigins = exports.isProd = void 0;
+exports.MAX_PROOF_BYTES = exports.cookieOpts = exports.isProd = void 0;
 exports.secret = secret;
+exports.allowedOrigins = allowedOrigins;
 exports.whatsappConfig = whatsappConfig;
 const DEV_FALLBACKS = {
     JWT_ACCESS_SECRET: 'dev-access-secret-do-not-use-in-production-1234',
@@ -19,11 +20,26 @@ function secret(name) {
         throw new Error(`${name} must be set to a strong secret (24+ chars, not a known default) in production`);
     return DEV_FALLBACKS[name];
 }
-const allowedOrigins = () => (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-exports.allowedOrigins = allowedOrigins;
+const DEV_ORIGINS = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+function allowedOrigins() {
+    const raw = [process.env.ALLOWED_ORIGINS, process.env.SITE_URL].filter(Boolean).join(',');
+    if (!raw.trim())
+        return (0, exports.isProd)() ? [] : [...DEV_ORIGINS];
+    const origins = [];
+    for (const part of raw.split(',')) {
+        const value = part.trim();
+        if (!value)
+            continue;
+        try {
+            const url = new URL(value);
+            if (url.protocol === 'http:' || url.protocol === 'https:')
+                origins.push(url.origin);
+        }
+        catch {
+        }
+    }
+    return [...new Set(origins)];
+}
 const cookieOpts = () => {
     const sameSite = (process.env.COOKIE_SAMESITE || 'lax');
     const secure = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : (0, exports.isProd)() || sameSite === 'none';

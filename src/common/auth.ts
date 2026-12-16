@@ -1,6 +1,6 @@
 import {
   applyDecorators, CanActivate, createParamDecorator, ExecutionContext, ForbiddenException, Injectable,
-  SetMetadata, UnauthorizedException, UseGuards,
+  Logger, SetMetadata, UnauthorizedException, UseGuards,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -20,6 +20,8 @@ export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
 export const CurrentUser = createParamDecorator((_: unknown, ctx: ExecutionContext): AuthUser =>
   ctx.switchToHttp().getRequest().user);
 
+const csrfLogger = new Logger('CsrfGuard');
+
 /** State-changing admin calls must carry a custom header (blocks cross-site form posts) and a trusted Origin. */
 @Injectable()
 export class CsrfGuard implements CanActivate {
@@ -28,7 +30,10 @@ export class CsrfGuard implements CanActivate {
     if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true;
     if (req.headers['x-requested-with'] !== 'whitehouse') throw new ForbiddenException('Missing CSRF header');
     const origin = req.headers.origin as string | undefined;
-    if (origin && !allowedOrigins().includes(origin)) throw new ForbiddenException('Origin not allowed');
+    if (origin && !allowedOrigins().includes(origin)) {
+      csrfLogger.warn(`Origin not allowed: ${origin}`);
+      throw new ForbiddenException('Origin not allowed');
+    }
     return true;
   }
 }
