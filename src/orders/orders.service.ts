@@ -92,7 +92,7 @@ export class OrdersService {
           include: adminSummaryInclude,
         });
         this.gateway.emitAdmin('order:new', await this.summary(order));
-        void this.whatsapp.sendOrderUpdate(order.phone, order.customerName, order.code, order.status, order.whatsappUpdates);
+        void this.whatsapp.sendOrderUpdate(order.phone, order.customerName, order.code, order.status, order.fulfillment, order.whatsappUpdates);
         return { code: order.code, totalMinor: order.totalMinor, status: order.status };
       } catch (e) {
         if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue; // code collision
@@ -235,7 +235,7 @@ export class OrdersService {
     const full = await this.prisma.order.findUnique({ where: { id }, include: { items: true, events: { orderBy: { createdAt: 'asc' } } } });
     if (full) {
       this.gateway.emitOrder(full.code, this.publicView(full));
-      void this.whatsapp.sendOrderUpdate(full.phone, full.customerName, full.code, full.status, full.whatsappUpdates);
+      void this.whatsapp.sendOrderUpdate(full.phone, full.customerName, full.code, full.status, full.fulfillment, full.whatsappUpdates);
     }
   }
 

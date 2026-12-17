@@ -23,7 +23,8 @@ export class EventsGateway implements OnGatewayConnection {
     try {
       const p = await this.jwt.verifyAsync(token, { secret: secret('JWT_SOCKET_SECRET') });
       if (p.typ !== 'socket') throw new Error('bad token');
-      client.join('admins');
+      await client.join('admins');
+      client.emit('admin:ready');
     } catch {
       client.disconnect(true);
     }

@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OrderStatus } from '@prisma/client';
+import { Fulfillment, OrderStatus } from '@prisma/client';
 import { normalizePhone } from '../common/util';
 import { whatsappConfig } from '../config';
 
@@ -18,8 +18,10 @@ const STATUS_TEXT: Record<OrderStatus, string> = {
 export class WhatsAppNotificationsService {
   private readonly logger = new Logger(WhatsAppNotificationsService.name);
 
-  async sendOrderUpdate(phone: string, customerName: string, code: string, status: OrderStatus, optedIn: boolean) {
-    if (!optedIn) return;
+  async sendOrderUpdate(phone: string, customerName: string, code: string, status: OrderStatus, fulfillmentOrOptIn: Fulfillment | boolean, optedIn?: boolean) {
+    const fulfillment = typeof fulfillmentOrOptIn === 'boolean' ? undefined : fulfillmentOrOptIn;
+    const shouldSend = typeof fulfillmentOrOptIn === 'boolean' ? fulfillmentOrOptIn : !!optedIn;
+    if (!shouldSend) return;
     const config = whatsappConfig();
     if (!config) return;
     const recipient = normalizePhone(phone);
@@ -44,7 +46,7 @@ export class WhatsAppNotificationsService {
               parameters: [
                 { type: 'text', text: customerName },
                 { type: 'text', text: code },
-                { type: 'text', text: STATUS_TEXT[status] },
+                { type: 'text', text: status === 'READY' && fulfillment === 'PICKUP' ? 'Ready for collection — please come pick it up' : status === 'READY' && fulfillment === 'DELIVERY' ? 'Out for delivery' : STATUS_TEXT[status] },
               ],
             }],
           },
